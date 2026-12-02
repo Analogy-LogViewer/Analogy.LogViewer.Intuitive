@@ -4,7 +4,6 @@ using Analogy.Interfaces;
 using Analogy.Interfaces.DataTypes;
 using Analogy.LogViewer.Template;
 using CsvHelper;
-using CsvHelper.Configuration;
 using Microsoft.Extensions.Logging;
 using System;
 using System.Collections.Generic;
@@ -29,32 +28,29 @@ namespace Analogy.LogViewer.Intuitive.LogsParser
             await base.InitializeDataProvider(logger);
         }
 
-        public override async Task<IEnumerable<IAnalogyLogMessage>> Process(string fileName, CancellationToken token,
-            ILogMessageCreatedHandler messagesHandler)
+        public override async Task<IEnumerable<IAnalogyLogMessage>> Process(string fileName,
+            ILogMessageCreatedHandler messagesHandler, CancellationToken token)
         {
             var msgs = new List<IAnalogyLogMessage>(0);
             if (CanOpenFile(fileName))
             {
-                using (var reader = new StreamReader(fileName))
-                using (var csv = new CsvReader(reader, CultureInfo.InvariantCulture))
+                using var csv = CreateCsvReader(fileName);
+                while (await csv.ReadAsync(token))
                 {
-                    csv.Context.RegisterClassMap<ElasticRowRecordMapper>();
-                    await foreach (var record in csv.GetRecordsAsync<ElasticRowRecord>(token))
+                    try
                     {
-                        try
-                        {
-                            var entry = ParseMessage(record);
-                            entry.RawText = csv.Parser.RawRecord;
-                            entry.RawTextType = AnalogyRowTextType.PlainText;
-                            messagesHandler.AppendMessage(entry, fileName);
-                            msgs.Add(entry);
-                        }
-                        catch (Exception e)
-                        {
-                            AnalogyErrorMessage err = new AnalogyErrorMessage("Error Decrypting: " + e);
-                            messagesHandler.AppendMessage(err, "Analogy");
-                            msgs.Add(err);
-                        }
+                        var record = ReadRecord(csv);
+                        var entry = ParseMessage(record);
+                        entry.RawText = csv.RawRecord.ToString();
+                        entry.RawTextType = AnalogyRowTextType.PlainText;
+                        messagesHandler.AppendMessage(entry, fileName);
+                        msgs.Add(entry);
+                    }
+                    catch (Exception e)
+                    {
+                        AnalogyErrorMessage err = new AnalogyErrorMessage("Error Decrypting: " + e);
+                        messagesHandler.AppendMessage(err, "Analogy");
+                        msgs.Add(err);
                     }
                 }
             }
@@ -184,6 +180,54 @@ namespace Analogy.LogViewer.Intuitive.LogsParser
             }
             return DateTimeOffset.UtcNow;
         }
+
+        private static CsvReader CreateCsvReader(string fileName) => CsvReader.Create(new StreamReader(fileName), new CsvReaderOptions
+        {
+            FormatProvider = CultureInfo.InvariantCulture,
+            HasHeader = true,
+            MissingField = CsvMissingFieldHandling.ReturnEmpty,
+        }, false);
+
+        private static ElasticRowRecord ReadRecord(CsvReader csv) => new ElasticRowRecord
+        {
+            Timestamp = ReadField(csv, "@timestamp", "Timestamp (@timestamp)"),
+            MachineName = ReadField(csv, "agent.name", "Hub (agent.name)"),
+            LogLevel = ReadField(csv, "log.level", "Log Level (log.level)"),
+            Text = ReadField(csv, "message"),
+            LabelMessage = ReadField(csv, "labels.msg"),
+            LabelMethod = ReadField(csv, "labels.method"),
+            ExceptionMessage = ReadField(csv, "metadata.ExceptionDetail.Message"),
+            User = ReadField(csv, "user.name"),
+            ThreadId = ReadField(csv, "process.thread.id"),
+            ProcessId = ReadField(csv, "process.pid"),
+            ProcessName = ReadField(csv, "process.name"),
+            LoggerName = ReadField(csv, "log.logger"),
+            MessageTemplate = ReadField(csv, "labels.MessageTemplate"),
+            ProcedureInstance = ReadField(csv, "metadata.ProcedureInstance"),
+            ApplicationInstance = ReadField(csv, "metadata.ApplicationInstance"),
+            ExceptionStack = ReadField(csv, "error.stack_trace"),
+            SessionId = ReadField(csv, "labels.SessionId"),
+            MetaSessionId = ReadField(csv, "metadata.SessionId"),
+            PowerCycleUuid = ReadField(csv, "labels.PowerCycleUuid"),
+            ProcedureUuid = ReadField(csv, "labels.ProcedureUuid"),
+            PairingUuid = ReadField(csv, "labels.PairingUuid"),
+            Msix = ReadField(csv, "labels.MsixVersion"),
+            MMAVersion = ReadField(csv, "labels.MMAVersion"),
+            DaVinciSoftwareVersion = ReadField(csv, "labels.DaVinciSoftwareVersion"),
+            SessionSummary = ReadField(csv, "labels.SessionSummary"),
+        };
+
+        private static string ReadField(CsvReader csv, params string[] names)
+        {
+            foreach (string name in names)
+            {
+                if (csv.TryGetFieldIndex(name, out int index))
+                {
+                    return csv.GetString(index) ?? string.Empty;
+                }
+            }
+            return string.Empty;
+        }
     }
 
     public class ElasticRowRecord
@@ -214,37 +258,5 @@ namespace Analogy.LogViewer.Intuitive.LogsParser
         public string MMAVersion { get; set; } = "";
         public string DaVinciSoftwareVersion { get; set; } = "";
         public string SessionSummary { get; set; } = "";
-    }
-
-    public sealed class ElasticRowRecordMapper : ClassMap<ElasticRowRecord>
-    {
-        public ElasticRowRecordMapper()
-        {
-            Map(m => m.Timestamp).Optional().Name("@timestamp", "Timestamp (@timestamp)");
-            Map(m => m.MachineName).Optional().Name("agent.name", "Hub (agent.name)");
-            Map(m => m.LogLevel).Optional().Name("log.level", "Log Level (log.level)");
-            Map(m => m.Text).Optional().Name("message");
-            Map(m => m.LabelMessage).Optional().Name("labels.msg");
-            Map(m => m.LabelMethod).Optional().Name("labels.method");
-            Map(m => m.ExceptionMessage).Optional().Name("metadata.ExceptionDetail.Message");
-            Map(m => m.User).Optional().Name("user.name");
-            Map(m => m.ThreadId).Optional().Name("process.thread.id");
-            Map(m => m.ProcessId).Optional().Name("process.pid");
-            Map(m => m.ProcessName).Optional().Name("process.name");
-            Map(m => m.LoggerName).Optional().Name("log.logger");
-            Map(m => m.MessageTemplate).Optional().Name("labels.MessageTemplate");
-            Map(m => m.ProcedureInstance).Optional().Name("metadata.ProcedureInstance");
-            Map(m => m.ApplicationInstance).Optional().Name("metadata.ApplicationInstance");
-            Map(m => m.ExceptionStack).Optional().Name("error.stack_trace");
-            Map(m => m.SessionId).Optional().Name("labels.SessionId");
-            Map(m => m.MetaSessionId).Optional().Name("metadata.SessionId");
-            Map(m => m.PowerCycleUuid).Optional().Name("labels.PowerCycleUuid");
-            Map(m => m.ProcedureUuid).Optional().Name("labels.ProcedureUuid");
-            Map(m => m.PairingUuid).Optional().Name("labels.PairingUuid");
-            Map(m => m.Msix).Optional().Name("labels.MsixVersion");
-            Map(m => m.MMAVersion).Optional().Name("labels.MMAVersion");
-            Map(m => m.DaVinciSoftwareVersion).Optional().Name("labels.DaVinciSoftwareVersion");
-            Map(m => m.SessionSummary).Optional().Name("labels.SessionSummary");
-        }
     }
 }

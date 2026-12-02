@@ -3,7 +3,6 @@ using Analogy.Interfaces.DataTypes;
 using Analogy.LogViewer.Intuitive.WinForms.Properties;
 using Analogy.LogViewer.Template.WinForms;
 using CsvHelper;
-using CsvHelper.Configuration;
 using Microsoft.Extensions.Logging;
 using System;
 using System.Collections.Generic;
@@ -31,50 +30,29 @@ namespace Analogy.LogViewer.Intuitive.WinForms.LogsParser
             await base.InitializeDataProvider(logger);
         }
 
-        public override async Task<IEnumerable<IAnalogyLogMessage>> Process(string fileName, CancellationToken token,
-            ILogMessageCreatedHandler messagesHandler)
+        public override async Task<IEnumerable<IAnalogyLogMessage>> Process(string fileName,
+            ILogMessageCreatedHandler messagesHandler, CancellationToken token)
         {
             var msgs = new List<IAnalogyLogMessage>(0);
             if (CanOpenFile(fileName))
             {
-                var config = new CsvConfiguration(CultureInfo.InvariantCulture)
+                using var csv = CreateCsvReader(fileName, messagesHandler, msgs);
+                while (await csv.ReadAsync(token))
                 {
-                    MissingFieldFound = null,
-                    BadDataFound = (BadDataFoundArgs args) =>
+                    try
                     {
-                        var msg = new AnalogyLogMessage()
-                        {
-                            Text = args.RawRecord,
-                            Level = AnalogyLogLevel.Information,
-                            RawText = args.RawRecord,
-                            RawTextType = AnalogyRowTextType.PlainText,
-                        };
-                        messagesHandler.AppendMessage(msg, fileName);
-                        msgs.Add(msg);
-                    },
-                    Delimiter = " ",
-                    WhiteSpaceChars = [],
-                };
-                using (var reader = new StreamReader(fileName))
-                using (var csv = new CsvReader(reader, config))
-                {
-                    csv.Context.RegisterClassMap<LightHouseRowRecordMapper>();
-                    await foreach (var record in csv.GetRecordsAsync<LightHouseRowRecord>(token))
+                        string rawRecord = csv.RawRecord.ToString();
+                        var entry = ParseMessage(ReadRecord(csv), rawRecord);
+                        entry.RawText = rawRecord;
+                        entry.RawTextType = AnalogyRowTextType.PlainText;
+                        messagesHandler.AppendMessage(entry, fileName);
+                        msgs.Add(entry);
+                    }
+                    catch (Exception e)
                     {
-                        try
-                        {
-                            var entry = ParseMessage(record, csv.Parser.RawRecord);
-                            entry.RawText = csv.Parser.RawRecord;
-                            entry.RawTextType = AnalogyRowTextType.PlainText;
-                            messagesHandler.AppendMessage(entry, fileName);
-                            msgs.Add(entry);
-                        }
-                        catch (Exception e)
-                        {
-                            AnalogyErrorMessage err = new AnalogyErrorMessage("Error Decrypting: " + e);
-                            messagesHandler.AppendMessage(err, "Analogy");
-                            msgs.Add(err);
-                        }
+                        AnalogyErrorMessage err = new AnalogyErrorMessage("Error Decrypting: " + e);
+                        messagesHandler.AppendMessage(err, "Analogy");
+                        msgs.Add(err);
                     }
                 }
             }
@@ -115,7 +93,7 @@ namespace Analogy.LogViewer.Intuitive.WinForms.LogsParser
                 Source = record.PositionTwo,
                 Level = level,
                 Date = ParseDateTime(record.PositionZero),
-                
+
                 //MachineName = record.MachineName,
                 //User = record.User,
                 //PositionOne = record.LoggerName,
@@ -158,6 +136,38 @@ namespace Analogy.LogViewer.Intuitive.WinForms.LogsParser
             }
             return DateTimeOffset.UtcNow;
         }
+
+        private static CsvReader CreateCsvReader(string fileName, ILogMessageCreatedHandler messagesHandler, ICollection<IAnalogyLogMessage> msgs) => CsvReader.Create(new StreamReader(fileName), new CsvReaderOptions
+        {
+            FormatProvider = CultureInfo.InvariantCulture,
+            HasHeader = true,
+            MissingField = CsvMissingFieldHandling.ReturnEmpty,
+            MalformedData = CsvMalformedDataHandling.Recover,
+            OnMalformedRecord = args =>
+            {
+                var msg = new AnalogyLogMessage()
+                {
+                    Text = args.RawRecord,
+                    Level = AnalogyLogLevel.Information,
+                    RawText = args.RawRecord,
+                    RawTextType = AnalogyRowTextType.PlainText,
+                };
+                messagesHandler.AppendMessage(msg, fileName);
+                msgs.Add(msg);
+            },
+            Separator = ' ',
+            WhitespaceCharacters = string.Empty,
+        }, false);
+
+        private static LightHouseRowRecord ReadRecord(CsvReader csv) => new LightHouseRowRecord
+        {
+            PositionZero = ReadField(csv, 0),
+            PositionOne = ReadField(csv, 1),
+            PositionTwo = ReadField(csv, 2),
+            PositionThree = ReadField(csv, 3),
+        };
+
+        private static string ReadField(CsvReader csv, int index) => csv.GetStringOrNull(index) ?? string.Empty;
     }
 
     public class LightHouseRowRecord
@@ -166,16 +176,5 @@ namespace Analogy.LogViewer.Intuitive.WinForms.LogsParser
         public string PositionOne { get; set; } = "";
         public string PositionTwo { get; set; } = "";
         public string PositionThree { get; set; } = "";
-    }
-
-    public sealed class LightHouseRowRecordMapper : ClassMap<LightHouseRowRecord>
-    {
-        public LightHouseRowRecordMapper()
-        {
-            Map(m => m.PositionZero).Optional().Index(0);
-            Map(m => m.PositionOne).Optional().Index(1);
-            Map(m => m.PositionTwo).Optional().Index(2);
-            Map(m => m.PositionThree).Optional().Index(3);
-        }
     }
 }

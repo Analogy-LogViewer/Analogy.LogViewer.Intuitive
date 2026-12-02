@@ -12,6 +12,8 @@ using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.IO;
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -38,8 +40,8 @@ namespace Analogy.LogViewer.Intuitive.IAnalogy
             return base.InitializeDataProvider(logger);
         }
 
-        public override async Task<IEnumerable<IAnalogyLogMessage>> Process(string fileName, CancellationToken token,
-            ILogMessageCreatedHandler messagesHandler)
+        public override async Task<IEnumerable<IAnalogyLogMessage>> Process(string fileName,
+            ILogMessageCreatedHandler messagesHandler, CancellationToken token)
         {
             long count = 0;
             var msgs = new List<AnalogyLogMessage>(0);
@@ -53,8 +55,8 @@ namespace Analogy.LogViewer.Intuitive.IAnalogy
                         {
                             try
                             {
-                                JObject obj = JsonConvert.DeserializeObject<JObject>(logEntry)!;
-                                var evt = LogEventReader.ReadFromJObject(obj, CompactJsonFormatMessageFields);
+                                JsonElement obj = JsonElement.Parse(logEntry)!;
+                                var evt = LogEventReader.ReadFromJsonElement(obj, CompactJsonFormatMessageFields);
 
                                 evt.RenderMessage(textWriter);
                                 await textWriter.FlushAsync();

@@ -4,7 +4,6 @@ using Analogy.LogViewer.Intuitive.Types;
 using Analogy.LogViewer.Intuitive.WinForms.Properties;
 using Analogy.LogViewer.Template.WinForms;
 using CsvHelper;
-using CsvHelper.Configuration;
 using Microsoft.Extensions.Logging;
 using System;
 using System.Collections.Generic;
@@ -34,8 +33,8 @@ namespace Analogy.LogViewer.Intuitive.WinForms.LogsParser
             await base.InitializeDataProvider(logger);
         }
 
-        public override async Task<IEnumerable<IAnalogyLogMessage>> Process(string fileName, CancellationToken token,
-            ILogMessageCreatedHandler messagesHandler)
+        public override async Task<IEnumerable<IAnalogyLogMessage>> Process(string fileName,
+            ILogMessageCreatedHandler messagesHandler, CancellationToken token)
         {
             var msgs = new List<IAnalogyLogMessage>(0);
             if (CanOpenFile(fileName))
@@ -46,47 +45,24 @@ namespace Analogy.LogViewer.Intuitive.WinForms.LogsParser
                     return msgs;
                 }
 
-                var config = new CsvConfiguration(CultureInfo.InvariantCulture)
-                {
-                    HasHeaderRecord = true,
-                    MissingFieldFound = null,
-                    BadDataFound = (BadDataFoundArgs args) =>
-                    {
-                        var msg = new AnalogyLogMessage()
-                        {
-                            Text = args.RawRecord,
-                            Level = AnalogyLogLevel.Information,
-                            RawText = args.RawRecord,
-                            RawTextType = AnalogyRowTextType.PlainText,
-                            Date = LastDateTimeOffset,
-                        };
-                        messagesHandler.AppendMessage(msg, fileName);
-                        msgs.Add(msg);
-                    },
-                    Delimiter = ",",
-                    WhiteSpaceChars = [],
-                };
                 LastDateTimeOffset = DateTimeOffset.UtcNow;
-                using (var reader = new StreamReader(fileName))
-                using (var csv = new CsvReader(reader, config))
+                using var csv = CreateCsvReader(fileName, messagesHandler, msgs);
+                while (await csv.ReadAsync(token))
                 {
-                    csv.Context.RegisterClassMap<LightHouseRowRecordMapper>();
-                    await foreach (var record in csv.GetRecordsAsync<LightHouseEventRowRecord>(token))
+                    try
                     {
-                        try
-                        {
-                            var entry = ParseMessage(record, csv.Parser.RawRecord);
-                            entry.RawText = csv.Parser.RawRecord;
-                            entry.RawTextType = AnalogyRowTextType.PlainText;
-                            messagesHandler.AppendMessage(entry, fileName);
-                            msgs.Add(entry);
-                        }
-                        catch (Exception e)
-                        {
-                            AnalogyErrorMessage err = new AnalogyErrorMessage("Error Decrypting: " + e);
-                            messagesHandler.AppendMessage(err, "Analogy");
-                            msgs.Add(err);
-                        }
+                        string rawRecord = csv.RawRecord.ToString();
+                        var entry = ParseMessage(ReadRecord(csv), rawRecord);
+                        entry.RawText = rawRecord;
+                        entry.RawTextType = AnalogyRowTextType.PlainText;
+                        messagesHandler.AppendMessage(entry, fileName);
+                        msgs.Add(entry);
+                    }
+                    catch (Exception e)
+                    {
+                        AnalogyErrorMessage err = new AnalogyErrorMessage("Error Decrypting: " + e);
+                        messagesHandler.AppendMessage(err, "Analogy");
+                        msgs.Add(err);
                     }
                 }
             }
@@ -329,16 +305,48 @@ namespace Analogy.LogViewer.Intuitive.WinForms.LogsParser
             }
             return LastDateTimeOffset;
         }
-    }
 
-    public sealed class LightHouseEventRowRecordMapper : ClassMap<LightHouseEventRowRecord>
-    {
-        public LightHouseEventRowRecordMapper()
+        private static CsvReader CreateCsvReader(string fileName, ILogMessageCreatedHandler messagesHandler, ICollection<IAnalogyLogMessage> msgs) => CsvReader.Create(new StreamReader(fileName), new CsvReaderOptions
         {
-            Map(m => m.Time).Name(["Time"]).Optional().Index(0);
-            Map(m => m.Servosync).Name("Servosync").Optional().Index(1);
-            Map(m => m.Src).Name("Src").Optional().Index(2);
-            Map(m => m.Message).Name("Message").Optional().Index(3);
+            FormatProvider = CultureInfo.InvariantCulture,
+            HasHeader = true,
+            MissingField = CsvMissingFieldHandling.ReturnEmpty,
+            MalformedData = CsvMalformedDataHandling.Recover,
+            OnMalformedRecord = args =>
+            {
+                var msg = new AnalogyLogMessage()
+                {
+                    Text = args.RawRecord,
+                    Level = AnalogyLogLevel.Information,
+                    RawText = args.RawRecord,
+                    RawTextType = AnalogyRowTextType.PlainText,
+                    Date = LastDateTimeOffset,
+                };
+                messagesHandler.AppendMessage(msg, fileName);
+                msgs.Add(msg);
+            },
+            Separator = ',',
+            WhitespaceCharacters = string.Empty,
+        }, false);
+
+        private static LightHouseEventRowRecord ReadRecord(CsvReader csv) => new LightHouseEventRowRecord
+        {
+            Time = ReadField(csv, 0, "Time"),
+            Servosync = ReadField(csv, 1, "Servosync"),
+            Src = ReadField(csv, 2, "Src"),
+            Message = ReadField(csv, 3, "Message"),
+        };
+
+        private static string ReadField(CsvReader csv, int index, params string[] names)
+        {
+            foreach (string name in names)
+            {
+                if (csv.TryGetFieldIndex(name, out int headerIndex))
+                {
+                    return csv.GetString(headerIndex) ?? string.Empty;
+                }
+            }
+            return csv.GetStringOrNull(index) ?? string.Empty;
         }
     }
 }

@@ -34,7 +34,7 @@ namespace Analogy.LogViewer.Intuitive.Tests
             using var cancellationTokenSource = new CancellationTokenSource();
             LightHouseNodeTraceParser p = new LightHouseNodeTraceParser();
             MessageHandlerForTesting handler = new MessageHandlerForTesting();
-            var allMessages = (await p.Process(filename, cancellationTokenSource.Token, handler)).ToList();
+            var allMessages = (await p.Process(filename, handler, cancellationTokenSource.Token)).ToList();
             Assert.IsTrue(allMessages.Any());
         }
         [TestMethod]
@@ -53,7 +53,7 @@ namespace Analogy.LogViewer.Intuitive.Tests
             using var cancellationTokenSource = new CancellationTokenSource();
             var p = new LightHouseJsonEventsParser();
             MessageHandlerForTesting handler = new MessageHandlerForTesting();
-            var allMessages = (await p.Process(filename, cancellationTokenSource.Token, handler)).ToList();
+            var allMessages = (await p.Process(filename, handler, cancellationTokenSource.Token)).ToList();
             Assert.IsTrue(allMessages.Any());
             Assert.AreEqual(2, allMessages.Count);
             Assert.AreEqual(Analogy.Interfaces.DataTypes.AnalogyLogLevel.Error, allMessages[0].Level);
@@ -68,7 +68,7 @@ namespace Analogy.LogViewer.Intuitive.Tests
             using var cancellationTokenSource = new CancellationTokenSource();
             var p = new LightHouseCsvEventsParser();
             MessageHandlerForTesting handler = new MessageHandlerForTesting();
-            var allMessages = (await p.Process(filename, cancellationTokenSource.Token, handler)).ToList();
+            var allMessages = (await p.Process(filename, handler, cancellationTokenSource.Token)).ToList();
             Assert.AreEqual(4, allMessages.Count);
             Assert.AreEqual(Analogy.Interfaces.DataTypes.AnalogyLogLevel.Error, allMessages[0].Level);
             Assert.IsTrue(allMessages[1].Text!.Contains("FRL", StringComparison.Ordinal));

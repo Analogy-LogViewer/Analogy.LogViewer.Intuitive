@@ -27,7 +27,7 @@ namespace Analogy.LogViewer.Intuitive.LogsParser
             await base.InitializeDataProvider(logger);
         }
 
-        public override async Task<IEnumerable<IAnalogyLogMessage>> Process(string fileName, CancellationToken token, ILogMessageCreatedHandler messagesHandler)
+        public override async Task<IEnumerable<IAnalogyLogMessage>> Process(string fileName, ILogMessageCreatedHandler messagesHandler, CancellationToken token)
         {
             var msgs = new List<IAnalogyLogMessage>(0);
             if (CanOpenFile(fileName))

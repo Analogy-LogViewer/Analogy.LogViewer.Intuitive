@@ -13,7 +13,7 @@ namespace Analogy.LogViewer.Intuitive.Tests
             using var cancellationTokenSource = new CancellationTokenSource();
             ElasticCsvDataProvider p = new ElasticCsvDataProvider();
             MessageHandlerForTesting handler = new MessageHandlerForTesting();
-            var allMessages = (await p.Process(filename, cancellationTokenSource.Token, handler)).ToList();
+            var allMessages = (await p.Process(filename, handler, cancellationTokenSource.Token)).ToList();
             Assert.Contains("Start new recording", allMessages[1].Text!, StringComparison.Ordinal);
         }
 

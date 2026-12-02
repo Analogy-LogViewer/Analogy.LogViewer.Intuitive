@@ -1,8 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
 	<PropertyGroup>
 		<PackageDescription>Intuitive Analogy Log Viewer Provider</PackageDescription>
-		<TargetFrameworks>net48;net8.0-windows;net9.0-windows;net10.0-windows</TargetFrameworks>
-		<VersionPrefix>9.0.10</VersionPrefix>
+		<TargetFrameworks>net11.0-windows;net10.0-windows;net48</TargetFrameworks>
+		<VersionPrefix>10.0.0</VersionPrefix>
 		<VersionSuffix></VersionSuffix>
 		<UseWindowsForms>true</UseWindowsForms>
 		<Authors>Lior Banai</Authors>
@@ -82,7 +82,7 @@
 	<ItemGroup>
 		<None Include="Resources\unity.png" />
 	</ItemGroup>
-	<ItemGroup Condition=" '$(TargetFramework)' == 'net8.0-windows' or '$(TargetFramework)' == 'net9.0-windows' or '$(TargetFramework)' == 'net10.0-windows'">
+	<ItemGroup Condition=" '$(TargetFramework)' == 'net11.0-windows' or '$(TargetFramework)' == 'net10.0-windows'">
 		<Reference Include="DevExpress.BonusSkins.v25.2">
 			<HintPath>..\DevExpress\.net core\DevExpress.BonusSkins.v25.2.dll</HintPath>
 			<CopyToOutputDirectory>Always</CopyToOutputDirectory>
