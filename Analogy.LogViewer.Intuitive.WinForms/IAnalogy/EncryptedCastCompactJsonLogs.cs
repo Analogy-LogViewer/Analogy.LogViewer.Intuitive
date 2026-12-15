@@ -7,13 +7,12 @@ using Analogy.LogViewer.Template.Managers;
 using Analogy.LogViewer.Template.WinForms;
 using MediaManager.Logging;
 using Microsoft.Extensions.Logging;
-using Newtonsoft.Json;
-using Newtonsoft.Json.Linq;
 using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.IO;
 using System.Security.Cryptography;
+using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using LogEventReader = Analogy.LogViewer.Intuitive.Serilog.LogEventReader;
@@ -97,8 +96,8 @@ namespace Analogy.LogViewer.Intuitive.IAnalogy
                                     continue;
                                 }
 
-                                JObject obj = JsonConvert.DeserializeObject<JObject>(logEntry)!;
-                                var evt = LogEventReader.ReadFromJObject(obj, CompactJsonFormatMessageFields);
+                                using var document = JsonDocument.Parse(logEntry);
+                                var evt = LogEventReader.ReadFromJsonElement(document.RootElement, CompactJsonFormatMessageFields);
 
                                 evt.RenderMessage(textWriter);
                                 await textWriter.FlushAsync();

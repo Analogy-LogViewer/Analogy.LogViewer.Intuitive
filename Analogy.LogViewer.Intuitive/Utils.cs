@@ -1,6 +1,5 @@
 ﻿#pragma warning disable CS8603 // Possible null reference return.
 using Analogy.Interfaces.DataTypes;
-using Newtonsoft.Json;
 using System;
 using System.Collections.Generic;
 using System.Data;
@@ -8,6 +7,8 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Runtime.Serialization;
+using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace Analogy.LogViewer.Intuitive
 {
@@ -23,7 +24,7 @@ namespace Analogy.LogViewer.Intuitive
                     Directory.CreateDirectory(directoryName);
                 }
 
-                string data = JsonConvert.SerializeObject(item);
+                string data = Serialize(item);
                 File.WriteAllText(filename, data);
             }
             catch (SerializationException ex)
@@ -38,8 +39,7 @@ namespace Analogy.LogViewer.Intuitive
                 try
                 {
                     string? data = File.ReadAllText(filename);
-                    T obj = JsonConvert.DeserializeObject<T>(data)!;
-                    return obj;
+                    return Deserialize<T>(data);
                 }
                 catch (Exception)
                 {
@@ -64,12 +64,12 @@ namespace Analogy.LogViewer.Intuitive
                     messages.Add(log);
                 }
 
-                string json = JsonConvert.SerializeObject(messages);
+                string json = JsonSerializer.Serialize(messages, IntuitiveJsonSerializerContext.Default.AnalogyLogMessageList);
                 File.WriteAllText(filename, json);
             }
             public static void ExportToJson(List<AnalogyLogMessage> messages, string filename)
             {
-                string json = JsonConvert.SerializeObject(messages);
+                string json = JsonSerializer.Serialize(messages, IntuitiveJsonSerializerContext.Default.AnalogyLogMessageList);
                 File.WriteAllText(filename, json);
             }
 
@@ -81,5 +81,33 @@ namespace Analogy.LogViewer.Intuitive
 
             private static string GetCsvFromMessage(AnalogyLogMessage m) => string.Create(CultureInfo.InvariantCulture, $"ID:{m.Id};Text:{m.Text};Source:{m.Source};Level:{m.Level};Class:{m.Class};Module:{m.Module};Method:{m.MethodName};FileName:{m.FileName};LineNumber:{m.LineNumber};ProcessID:{m.ProcessId};User:{m.User}");
         }
+
+        private static string Serialize<T>(T item)
+        {
+            return item switch
+            {
+                null => "null",
+                UserSettings settings => JsonSerializer.Serialize(settings, IntuitiveJsonSerializerContext.Default.UserSettings),
+                List<AnalogyLogMessage> messages => JsonSerializer.Serialize(messages, IntuitiveJsonSerializerContext.Default.AnalogyLogMessageList),
+                _ => throw new NotSupportedException($"JSON serialization is not configured for {typeof(T).FullName}."),
+            };
+        }
+
+        private static T Deserialize<T>(string data) where T : class, new()
+        {
+            if (typeof(T) == typeof(UserSettings))
+            {
+                return JsonSerializer.Deserialize(data, IntuitiveJsonSerializerContext.Default.UserSettings) as T;
+            }
+
+            throw new NotSupportedException($"JSON deserialization is not configured for {typeof(T).FullName}.");
+        }
+    }
+
+    [JsonSourceGenerationOptions(WriteIndented = false)]
+    [JsonSerializable(typeof(UserSettings))]
+    [JsonSerializable(typeof(List<AnalogyLogMessage>), TypeInfoPropertyName = "AnalogyLogMessageList")]
+    internal partial class IntuitiveJsonSerializerContext : JsonSerializerContext
+    {
     }
 }

@@ -4,27 +4,26 @@
     <CentralPackageTransitivePinningEnabled>true</CentralPackageTransitivePinningEnabled>
   </PropertyGroup>
   <ItemGroup>
-    <PackageVersion Include="Analogy.LogViewer.ElasticCommonSchema" Version="10.0.0" />
-    <PackageVersion Include="Analogy.LogViewer.ElasticCommonSchema.WinForms" Version="10.0.0" />
-    <PackageVersion Include="Analogy.LogViewer.Interfaces" Version="10.0.0" />
-    <PackageVersion Include="Analogy.LogViewer.Serilog" Version="10.0.0" />
-    <PackageVersion Include="Analogy.LogViewer.Template" Version="10.0.0.1" />
-    <PackageVersion Include="Analogy.LogViewer.Template.WinForms" Version="10.0.0.1" />
+    <PackageVersion Include="Analogy.LogViewer.ElasticCommonSchema" Version="10.0.2" />
+    <PackageVersion Include="Analogy.LogViewer.ElasticCommonSchema.WinForms" Version="10.0.2" />
+    <PackageVersion Include="Analogy.LogViewer.Interfaces" Version="10.0.2" />
+    <PackageVersion Include="Analogy.LogViewer.Serilog" Version="10.0.2" />
+    <PackageVersion Include="Analogy.LogViewer.Template" Version="10.0.2" />
+    <PackageVersion Include="Analogy.LogViewer.Template.WinForms" Version="10.0.2" />
     <PackageVersion Include="coverlet.collector" Version="10.1.1" />
     <PackageVersion Include="coverlet.msbuild" Version="10.1.1" />
     <PackageVersion Include="CsvHelper" Version="34.1.0" />
     <PackageVersion Include="Elastic.CommonSchema" Version="9.0.0" />
     <PackageVersion Include="Elastic.CommonSchema.Serilog" Version="9.0.0" />
     <PackageVersion Include="JunitXml.TestLogger" Version="8.1.0" />
-    <PackageVersion Include="Meziantou.Analyzer" Version="3.0.353" />
-    <PackageVersion Include="Microsoft.CodeAnalysis.CSharp.CodeStyle" Version="5.12.0" />
+    <PackageVersion Include="Meziantou.Analyzer" Version="3.0.357" />
+    <PackageVersion Include="Microsoft.CodeAnalysis.CSharp.CodeStyle" Version="5.13.0" />
     <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.13.0" />
     <PackageVersion Include="Microsoft.SourceLink.GitHub" Version="11.0.101" />
     <PackageVersion Include="MSTest" Version="4.5.3" />
     <PackageVersion Include="MSTest.TestAdapter" Version="4.5.3" />
     <PackageVersion Include="MSTest.TestFramework" Version="4.5.3" />
-    <PackageVersion Include="Newtonsoft.Json" Version="13.0.4" />
-    <PackageVersion Include="Roslynator.Analyzers" Version="5.0.1" />
+    <PackageVersion Include="Roslynator.Analyzers" Version="5.1.0" />
     <PackageVersion Include="Serilog" Version="4.4.2" />
     <PackageVersion Include="Serilog.Sinks.File" Version="8.0.0" />
     <PackageVersion Include="StyleCop.Analyzers" Version="1.3.180" />

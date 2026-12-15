@@ -1,5 +1,4 @@
 ﻿using System;
-using System.Diagnostics;
 using System.Reflection;
 using System.Runtime.Versioning;
 
@@ -23,8 +22,7 @@ namespace Analogy.LogViewer.Intuitive.IAnalogy
                     return installedVersionNumber;
                 }
                 Assembly assembly = Assembly.GetExecutingAssembly();
-                FileVersionInfo fvi = FileVersionInfo.GetVersionInfo(assembly.Location);
-                installedVersionNumber = fvi.FileVersion;
+                installedVersionNumber = assembly.GetCustomAttribute<AssemblyFileVersionAttribute>()?.Version ?? assembly.GetName().Version?.ToString();
                 return installedVersionNumber!;
             }
         }

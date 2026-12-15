@@ -1,10 +1,7 @@
 ﻿#pragma warning disable CS8604 // Possible null reference argument.
-#pragma warning disable CS8605
 #pragma warning disable CS8625 // Cannot convert null literal to non-nullable reference type.
 #pragma warning disable CS8601 // Possible null reference assignment.
 using Analogy.LogViewer.Serilog.DataTypes;
-using Newtonsoft.Json;
-using Newtonsoft.Json.Linq;
 using Serilog.Events;
 using Serilog.Parsing;
 using System;
@@ -13,6 +10,7 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
+using System.Text.Json;
 
 namespace Analogy.LogViewer.Intuitive.Serilog
 {
@@ -24,14 +22,13 @@ namespace Analogy.LogViewer.Intuitive.Serilog
     {
         private static readonly MessageTemplateParser Parser = new MessageTemplateParser();
         private readonly TextReader text;
-        private readonly JsonSerializer serializer;
         private readonly IMessageFields messageFields;
         private int lineNumber;
-        public LogEventReader(TextReader text, IMessageFields messageFields, JsonSerializer? serializer = null)
+        public LogEventReader(TextReader text, IMessageFields messageFields, object? serializer = null)
         {
+            _ = serializer;
             this.messageFields = messageFields;
             this.text = text ?? throw new ArgumentNullException(nameof(text));
-            this.serializer = serializer ?? CreateSerializer();
         }
 
         /// <inheritdoc/>
@@ -60,13 +57,14 @@ namespace Analogy.LogViewer.Intuitive.Serilog
                 lineNumber++;
             }
 
-            var data = serializer.Deserialize(new JsonTextReader(new StringReader(line)));
-            if (!(data is JObject fields))
+            using var document = JsonDocument.Parse(line);
+            var fields = document.RootElement;
+            if (fields.ValueKind is not JsonValueKind.Object)
             {
                 throw new InvalidDataException(string.Format(CultureInfo.InvariantCulture, "The data on line {0} is not a complete JSON object.", lineNumber));
             }
 
-            result = new ParsingResult(ReadFromJObject(lineNumber, fields, messageFields), line);
+            result = new ParsingResult(ReadFromJsonElement(lineNumber, fields, messageFields), line);
             return true;
         }
 
@@ -76,16 +74,16 @@ namespace Analogy.LogViewer.Intuitive.Serilog
         /// <param name="document">The event in compact-JSON.</param>
         /// <param name="serializer">If specified, a JSON serializer used when converting event documents.</param>
         /// <returns>The log event.</returns>
-        public LogEvent ReadFromString(string document, JsonSerializer? serializer = null)
+        public LogEvent ReadFromString(string document, object? serializer = null)
         {
+            _ = serializer;
             if (document is null)
             {
                 throw new ArgumentNullException(nameof(document));
             }
 
-            serializer = serializer ?? CreateSerializer();
-            var jObject = serializer.Deserialize<JObject>(new JsonTextReader(new StringReader(document)));
-            return ReadFromJObject(jObject, messageFields);
+            using var jsonDocument = JsonDocument.Parse(document);
+            return ReadFromJsonElement(jsonDocument.RootElement, messageFields);
         }
 
         /// <summary>
@@ -93,18 +91,23 @@ namespace Analogy.LogViewer.Intuitive.Serilog
         /// </summary>
         /// <param name="jObject">The deserialized compact-JSON event.</param>
         /// <returns>The log event.</returns>
-        public static LogEvent ReadFromJObject(JObject jObject, IMessageFields messageFields)
+        public static LogEvent ReadFromJsonElement(JsonElement jObject, IMessageFields messageFields)
         {
-            if (jObject is null)
+            if (jObject.ValueKind is JsonValueKind.Undefined)
             {
                 throw new ArgumentNullException(nameof(jObject));
             }
 
-            return ReadFromJObject(1, jObject, messageFields);
+            return ReadFromJsonElement(1, jObject, messageFields);
         }
 
-        private static LogEvent ReadFromJObject(int lineNumber, JObject jObject, IMessageFields messageFields)
+        private static LogEvent ReadFromJsonElement(int lineNumber, JsonElement jObject, IMessageFields messageFields)
         {
+            if (jObject.ValueKind is not JsonValueKind.Object)
+            {
+                throw new InvalidDataException(string.Format(CultureInfo.InvariantCulture, "The data on line {0} is not a complete JSON object.", lineNumber));
+            }
+
             var timestamp = GetRequiredTimestampField(lineNumber, jObject, messageFields.Timestamp);
 
             string? messageTemplate;
@@ -137,11 +140,9 @@ namespace Analogy.LogViewer.Intuitive.Serilog
                 : Parser.Parse(messageTemplate);
 
             var renderings = Enumerable.Empty<Rendering>();
-
-            if (jObject.TryGetValue(messageFields.Renderings, out JToken? r))
+            if (jObject.TryGetProperty(messageFields.Renderings, out var renderingsElement))
             {
-                var renderedByIndex = r as JArray;
-                if (renderedByIndex is null)
+                if (renderingsElement.ValueKind is not JsonValueKind.Array)
                 {
                     throw new InvalidDataException(string.Format(CultureInfo.InvariantCulture, "The `{0}` value on line {1} is not an array as expected.", messageFields.Renderings, lineNumber));
                 }
@@ -149,14 +150,14 @@ namespace Analogy.LogViewer.Intuitive.Serilog
                 renderings = parsedTemplate.Tokens
                     .OfType<PropertyToken>()
                     .Where(t => t.Format is not null)
-                    .Zip(renderedByIndex, (t, rd) => new Rendering(t.PropertyName, t.Format, rd.Value<string>()))
+                    .Zip(renderingsElement.EnumerateArray(), (t, rd) => new Rendering(t.PropertyName, t.Format, rd.ValueKind is JsonValueKind.String ? rd.GetString() : rd.GetRawText()))
                     .ToArray();
             }
 
             List<LogEventProperty> properties;
-            if (jObject.ContainsKey("Properties") && jObject["Properties"] is JObject props)
+            if (jObject.TryGetProperty("Properties", out var props) && props.ValueKind is JsonValueKind.Object)
             {
-                properties = props.Properties()
+                properties = props.EnumerateObject()
                     .Where(f => !messageFields.All.Contains(f.Name, StringComparer.OrdinalIgnoreCase))
                     .Select(f =>
                     {
@@ -169,91 +170,69 @@ namespace Analogy.LogViewer.Intuitive.Serilog
             else
             {
                 properties = jObject
-                        .Properties()
-                        .Where(f => !messageFields.All.Contains(f.Name, StringComparer.OrdinalIgnoreCase))
-                        .Select(f =>
-                        {
-                            var name = messageFields.Unescape(f.Name);
-                            var renderingsByFormat = renderings.Where(rd => rd.Name.Equals(name)).ToList();
-                            return PropertyFactory.CreateProperty(name, f.Value, renderingsByFormat);
-                        })
-                        .ToList();
+                    .EnumerateObject()
+                    .Where(f => !messageFields.All.Contains(f.Name, StringComparer.OrdinalIgnoreCase))
+                    .Select(f =>
+                    {
+                        var name = messageFields.Unescape(f.Name);
+                        var renderingsByFormat = renderings.Where(rd => rd.Name.Equals(name)).ToList();
+                        return PropertyFactory.CreateProperty(name, f.Value, renderingsByFormat);
+                    })
+                    .ToList();
             }
-            if (TryGetOptionalField(lineNumber, jObject, messageFields.EventId, out var eventId)) // TODO; should support numeric ids.
+            if (TryGetOptionalField(lineNumber, jObject, messageFields.EventId, out var eventId))
             {
                 properties.Add(new LogEventProperty("@i", new ScalarValue(eventId)));
             }
-            properties.Add(new LogEventProperty("Raw Data", new ScalarValue(jObject.ToString())));
+            properties.Add(new LogEventProperty("Raw Data", new ScalarValue(jObject.GetRawText())));
             return new LogEvent(timestamp, level, exception, parsedTemplate, properties);
         }
 
-        private static Exception TryPopulateException(string header, JObject data)
+        private static Exception TryPopulateException(string header, JsonElement data)
         {
-            if (data.TryGetValue("ExceptionDetail", out var info))
+            if (data.TryGetProperty("ExceptionDetail", out var info) && info.ValueKind is JsonValueKind.Object)
             {
-                var ex = new ExternalException(string.Join(" ", header, info["Message"]?.Value<string>()),
-                    info["HResult"] is { HasValues: true } ? info["HResult"].Value<int>() : -1)
+                var message = info.TryGetProperty("Message", out var messageProperty) && messageProperty.ValueKind is JsonValueKind.String ? messageProperty.GetString() : null;
+                var hResult = info.TryGetProperty("HResult", out var hResultProperty) && hResultProperty.ValueKind is JsonValueKind.Number && hResultProperty.TryGetInt32(out var parsedHResult) ? parsedHResult : -1;
+                var ex = new ExternalException(string.Join(" ", new[] { header, message }.Where(value => !string.IsNullOrEmpty(value))), hResult)
                 {
-                    Source = info["Source"]?.Value<string>(),
+                    Source = info.TryGetProperty("Source", out var sourceProperty) && sourceProperty.ValueKind is JsonValueKind.String ? sourceProperty.GetString() : null,
                 };
                 return ex;
             }
             return new TextException(header);
         }
 
-        private static bool TryGetOptionalField(int lineNumber, JObject data, string field, out string value)
+        private static bool TryGetOptionalField(int lineNumber, JsonElement data, string field, out string value)
         {
-            JToken? token;
-            if (!data.TryGetValue(field, out token) || token.Type is JTokenType.Null)
+            if (!data.TryGetProperty(field, out var token) || token.ValueKind is JsonValueKind.Null or JsonValueKind.Undefined)
             {
                 value = null;
                 return false;
             }
 
-            if (token.Type is not JTokenType.String)
+            if (token.ValueKind is not JsonValueKind.String)
             {
                 throw new InvalidDataException(string.Format(CultureInfo.InvariantCulture, "The value of `{0}` on line {1} is not in a supported format.", field, lineNumber));
             }
-            value = token.Value<string>();
+            value = token.GetString();
             return true;
         }
 
-        private static DateTimeOffset GetRequiredTimestampField(int lineNumber, JObject data, string field)
+        private static DateTimeOffset GetRequiredTimestampField(int lineNumber, JsonElement data, string field)
         {
-            if (!data.TryGetValue(field, out var token) || token.Type is JTokenType.Null)
+            if (!data.TryGetProperty(field, out var token) || token.ValueKind is JsonValueKind.Null or JsonValueKind.Undefined)
             {
                 throw new InvalidDataException(string.Format(CultureInfo.InvariantCulture, "The data on line {0} does not include the required `{1}` field.", lineNumber, field));
             }
 
-            if (token.Type is JTokenType.Date)
-            {
-                var dt = token.Value<JValue>()?.Value;
-                if (dt is DateTimeOffset offset)
-                {
-                    return offset;
-                }
-
-#pragma warning disable MA0132
-                return (DateTime)dt;
-#pragma warning restore MA0132
-            }
-
-            if (token.Type is not JTokenType.String)
+            if (token.ValueKind is not JsonValueKind.String)
             {
                 throw new InvalidDataException(string.Format(CultureInfo.InvariantCulture, "The value of `{0}` on line {1} is not in a supported format.", field, lineNumber));
             }
 #pragma warning disable MA0011
-            return DateTimeOffset.Parse(token.Value<string>());
+            return DateTimeOffset.Parse(token.GetString(), CultureInfo.InvariantCulture);
 #pragma warning restore MA0011
-        }
-
-        private static JsonSerializer CreateSerializer()
-        {
-            return JsonSerializer.Create(new JsonSerializerSettings
-            {
-                DateParseHandling = DateParseHandling.None,
-                Culture = CultureInfo.InvariantCulture,
-            });
         }
     }
 }

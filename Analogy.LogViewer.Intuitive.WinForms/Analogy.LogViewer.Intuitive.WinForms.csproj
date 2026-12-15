@@ -2,7 +2,7 @@
 	<PropertyGroup>
 		<PackageDescription>Intuitive Analogy Log Viewer Provider</PackageDescription>
 		<TargetFrameworks>net11.0-windows;net10.0-windows;net48</TargetFrameworks>
-		<VersionPrefix>10.0.0</VersionPrefix>
+		<VersionPrefix>10.0.2</VersionPrefix>
 		<VersionSuffix></VersionSuffix>
 		<UseWindowsForms>true</UseWindowsForms>
 		<Authors>Lior Banai</Authors>
@@ -21,7 +21,7 @@
 		<ContinuousIntegrationBuild>true</ContinuousIntegrationBuild>
 		<Company>Lior Banai</Company>
 		<Description>Analogy Log Parser for Intuitive Log Files</Description>
-		<Copyright>Lior Banai © 2023-2026</Copyright>
+		<Copyright>Lior Banai © 2023-2027</Copyright>
 		<GeneratePackageOnBuild>True</GeneratePackageOnBuild>
 		<PackageProjectUrl>https://github.com/Analogy-LogViewer/Analogy.LogViewer.Intuitive</PackageProjectUrl>
 		<RepositoryUrl>https://github.com/Analogy-LogViewer/Analogy.LogViewer.Intuitive</RepositoryUrl>
@@ -39,14 +39,14 @@
 	</ItemGroup>
 	<ItemGroup>
 		<PackageReference Include="Analogy.LogViewer.ElasticCommonSchema.WinForms" />
-		<PackageReference Include="CsvHelper" />
 		<PackageReference Include="Analogy.LogViewer.Interfaces" />
 		<PackageReference Include="Analogy.LogViewer.Serilog" />
 		<PackageReference Include="Analogy.LogViewer.Template" />
 		<PackageReference Include="Analogy.LogViewer.Template.WinForms" />
+		<PackageReference Include="CsvHelper" />
 		<PackageReference Include="Elastic.CommonSchema" />
 		<PackageReference Include="Elastic.CommonSchema.Serilog" />
-		<PackageReference Include="Newtonsoft.Json" />
+		<PackageReference Include="System.Text.Json" />
 		<PackageReference Include="Serilog" />
 		<PackageReference Include="Serilog.Sinks.File" />
 		<PackageReference Include="System.Drawing.Common" />
@@ -402,7 +402,6 @@
 		<None Include="Resources\settings.png" />
 	</ItemGroup>
 	<ItemGroup>
-  	<PackageReference Include="System.Text.Json" />
 		<None Update="Properties\Settings.settings">
 			<Generator>SettingsSingleFileGenerator</Generator>
 			<LastGenOutput>Settings.Designer.cs</LastGenOutput>

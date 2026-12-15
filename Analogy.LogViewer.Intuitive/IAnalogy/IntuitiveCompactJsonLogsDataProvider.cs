@@ -5,8 +5,6 @@ using Analogy.LogViewer.Serilog.DataTypes;
 using Analogy.LogViewer.Template;
 using Analogy.LogViewer.Template.Managers;
 using Microsoft.Extensions.Logging;
-using Newtonsoft.Json;
-using Newtonsoft.Json.Linq;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -49,8 +47,8 @@ namespace Analogy.LogViewer.Intuitive.IAnalogy
                         {
                             try
                             {
-                                JsonElement obj = JsonElement.Parse(logEntry)!;
-                                var evt = LogEventReader.ReadFromJsonElement(obj, CompactJsonFormatMessageFields);
+                                using var document = JsonDocument.Parse(logEntry);
+                                var evt = LogEventReader.ReadFromJsonElement(document.RootElement, CompactJsonFormatMessageFields);
 
                                 evt.RenderMessage(textWriter);
                                 await textWriter.FlushAsync();

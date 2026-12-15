@@ -1,8 +1,8 @@
 ﻿#pragma warning disable CS8604 // Possible null reference argument.
-using Newtonsoft.Json.Linq;
 using Serilog.Events;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.Json;
 
 namespace Analogy.LogViewer.Intuitive.Serilog
 {
@@ -10,39 +10,58 @@ namespace Analogy.LogViewer.Intuitive.Serilog
     {
         private const string TypeTagPropertyName = "$type";
 
-        public static LogEventProperty CreateProperty(string name, JToken value, List<Rendering>? renderings)
+        public static LogEventProperty CreateProperty(string name, JsonElement value, List<Rendering>? renderings)
         {
             return new LogEventProperty(name, CreatePropertyValue(value, renderings));
         }
 
-        private static LogEventPropertyValue CreatePropertyValue(JToken value, List<Rendering>? renderings)
+        private static LogEventPropertyValue CreatePropertyValue(JsonElement value, List<Rendering>? renderings)
         {
-            if (value.Type is JTokenType.Null)
+            if (value.ValueKind is JsonValueKind.Null or JsonValueKind.Undefined)
             {
                 return new ScalarValue(value: null);
             }
 
-            if (value is JObject obj)
+            if (value.ValueKind is JsonValueKind.Object)
             {
-                JToken? tt;
-                obj.TryGetValue(TypeTagPropertyName, out tt);
+                string? typeTag = null;
+                if (value.TryGetProperty(TypeTagPropertyName, out var typeTagProperty) && typeTagProperty.ValueKind is JsonValueKind.String)
+                {
+                    typeTag = typeTagProperty.GetString();
+                }
+
                 return new StructureValue(
 #pragma warning disable MA0006
-                    obj.Properties().Where(kvp => kvp.Name != TypeTagPropertyName).Select(kvp => CreateProperty(kvp.Name, kvp.Value, renderings: null)),
+                    value.EnumerateObject().Where(property => property.Name != TypeTagPropertyName).Select(property => CreateProperty(property.Name, property.Value, renderings: null)),
 #pragma warning restore MA0006
-                    tt?.Value<string>());
+                    typeTag);
             }
 
-            if (value is JArray arr)
+            if (value.ValueKind is JsonValueKind.Array)
             {
-                return new SequenceValue(arr.Select(v => CreatePropertyValue(v, renderings: null)));
+                return new SequenceValue(value.EnumerateArray().Select(item => CreatePropertyValue(item, renderings: null)));
             }
 
-            var raw = value.Value<JValue>()?.Value;
-
+            var raw = GetScalarValue(value);
             return renderings is not null && renderings.Count is not 0 ?
                 new RenderableScalarValue(raw, renderings) :
                 new ScalarValue(raw);
+        }
+
+        private static object? GetScalarValue(JsonElement value)
+        {
+            return value.ValueKind switch
+            {
+                JsonValueKind.String => value.GetString(),
+                JsonValueKind.True => true,
+                JsonValueKind.False => false,
+                JsonValueKind.Number when value.TryGetInt32(out var int32Value) => int32Value,
+                JsonValueKind.Number when value.TryGetInt64(out var int64Value) => int64Value,
+                JsonValueKind.Number when value.TryGetUInt64(out var uint64Value) => uint64Value,
+                JsonValueKind.Number when value.TryGetDecimal(out var decimalValue) => decimalValue,
+                JsonValueKind.Number => value.GetDouble(),
+                _ => value.GetRawText(),
+            };
         }
     }
 }
